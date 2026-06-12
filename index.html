@@ -1,0 +1,1030 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>エアコン見積シミュレーター</title>
+<script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.0/dist/JsBarcode.all.min.js"></script>
+<style>
+body{margin:0;font-family:sans-serif;background:#F5F7FA}
+
+/* ── スティッキーヘッダー ── */
+.summary{
+  position:sticky;top:44px;
+  background:#fff;
+  padding:12px 16px;
+  box-shadow:0 2px 8px rgba(0,0,0,.15);
+  z-index:99
+}
+.summary-top{
+  display:flex;justify-content:space-between;align-items:center;margin-bottom:4px
+}
+.summary-top select{width:140px;height:36px;font-size:15px}
+
+/* 通常価格→特価 表示エリア */
+.price-compare{
+  display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin-bottom:2px
+}
+.regular-price{
+  font-size:15px;color:#888;text-decoration:line-through;white-space:nowrap
+}
+.arrow-label{
+  font-size:13px;color:#E53935;font-weight:bold;white-space:nowrap
+}
+.special-label{
+  font-size:13px;color:#888;white-space:nowrap
+}
+.total{font-size:34px;font-weight:bold;color:#E53935;line-height:1.1}
+
+/* 値引き額バッジ */
+.saving-badge{
+  display:inline-block;
+  background:#E53935;color:#fff;
+  font-size:13px;font-weight:bold;
+  padding:2px 8px;border-radius:20px;
+  margin-left:6px;vertical-align:middle;
+  white-space:nowrap
+}
+.saving-row{
+  min-height:20px;margin-top:2px
+}
+
+.wrap{padding:10px}
+details,.panel{background:#fff;border-radius:10px;margin-bottom:10px}
+summary{padding:14px;font-weight:bold;display:flex;justify-content:space-between;cursor:pointer}
+.body{padding:12px;border-top:1px solid #eee}
+input,select,button{width:100%;height:48px;font-size:18px;margin-top:4px;box-sizing:border-box}
+.panel{padding:12px}
+.reset{border:2px solid #D32F2F;color:#D32F2F;background:#fff;border-radius:6px;cursor:pointer}
+
+/* 割引内訳 */
+.discount{display:flex;justify-content:space-between;color:#43A047;font-weight:bold;padding:4px 0}
+
+/* 通常価格入力パネル */
+.regular-input-panel{background:#fff8f8;border:1px solid #FFCDD2;border-radius:10px;padding:12px;margin-bottom:10px}
+.regular-input-panel h3{margin:0 0 8px;color:#C62828;font-size:15px}
+.regular-input-panel input{background:#fff}
+.regular-hint{font-size:12px;color:#999;margin-top:4px}
+
+/* エアコン2〜4 チェックボックス */
+.ac-toggle{background:#fff;border-radius:10px;margin-bottom:10px;padding:14px;display:flex;align-items:center;gap:10px;font-weight:bold;font-size:16px}
+.ac-toggle input[type=checkbox]{width:22px;height:22px;margin:0;flex-shrink:0}
+.ac-block{margin-bottom:0}
+.ac-block summary{padding:14px;font-weight:bold;display:flex;justify-content:space-between;cursor:pointer}
+
+/* 有料保証 */
+.warranty-paid{background:#F3F8FF;border:1px solid #BBDEFB;border-radius:8px;padding:8px 10px;margin-top:8px;font-size:14px;color:#1565C0}
+
+/* 総額クリック拡大オーバーレイ */
+#totalOverlay{
+  display:none;
+  position:fixed;inset:0;
+  background:rgba(0,0,0,.6);
+  z-index:200;
+  flex-direction:column;
+  align-items:center;justify-content:center;
+  cursor:pointer;
+}
+#totalOverlay.active{display:flex}
+#totalOverlayInner{
+  background:#fff;border-radius:20px;
+  padding:40px 48px;text-align:center;
+  box-shadow:0 8px 32px rgba(0,0,0,.3);
+}
+#totalOverlayTitle{font-size:18px;color:#555;margin-bottom:8px}
+#totalOverlayCompare{font-size:15px;color:#888;text-decoration:line-through;margin-bottom:4px;min-height:22px}
+#totalOverlayAmount{font-size:72px;font-weight:bold;color:#E53935;line-height:1.1}
+#totalOverlaySaving{font-size:18px;margin-top:10px;min-height:28px}
+.summary{cursor:pointer}
+
+/* ── タブ ── */
+.tabs{display:flex;gap:4px;padding:8px 10px 0;background:#F5F7FA;position:sticky;top:0;z-index:101;overflow-x:auto}
+.tab-btn{flex:1;min-width:56px;height:36px;border:none;border-radius:8px 8px 0 0;font-size:13px;font-weight:bold;cursor:pointer;background:#ddd;color:#555;transition:background .15s;white-space:nowrap;padding:0 6px}
+.tab-btn.active{background:#1565C0;color:#fff}
+.tab-btn.confirmed{background:#43A047;color:#fff}
+.tab-btn.confirmed.active{background:#2E7D32;color:#fff}
+
+/* ── 確定ボタン ── */
+.confirm-btn{width:100%;height:48px;background:#E53935;color:#fff;border:none;border-radius:8px;font-size:17px;font-weight:bold;cursor:pointer;margin-top:8px}
+.cancel-btn{width:100%;height:44px;background:#fff;color:#E53935;border:2px solid #E53935;border-radius:8px;font-size:15px;font-weight:bold;cursor:pointer;margin-top:6px}
+
+/* ── 確定済み一覧モーダル ── */
+#listModal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:300;align-items:center;justify-content:center}
+#listModal.active{display:flex}
+#listModalInner{background:#fff;border-radius:16px;padding:20px;width:92%;max-width:480px;max-height:88vh;overflow-y:auto;box-shadow:0 8px 32px rgba(0,0,0,.3)}
+#listModalInner h2{margin:0 0 14px;font-size:18px;color:#1565C0}
+.list-item{border:1px solid #e0e0e0;border-radius:10px;padding:12px;margin-bottom:10px}
+.list-item-title{font-weight:bold;font-size:15px;color:#1565C0;margin-bottom:6px;display:flex;justify-content:space-between}
+.list-item-total{font-size:26px;font-weight:bold;color:#E53935;margin-bottom:4px}
+.list-item-row{font-size:13px;color:#555;margin:2px 0}
+.list-item-disc{font-size:13px;color:#43A047;font-weight:bold}
+.modal-close{width:100%;height:44px;background:#1565C0;color:#fff;border:none;border-radius:8px;font-size:15px;font-weight:bold;cursor:pointer;margin-top:12px}
+
+/* 新規/入替トグル */
+.type-toggle{display:flex;gap:6px;margin-top:4px}
+.type-toggle button{flex:1;height:40px;border:2px solid #ddd;border-radius:8px;background:#fff;color:#777;font-size:15px;font-weight:bold;cursor:pointer}
+.type-toggle button.active-new{border-color:#1565C0;background:#1565C0;color:#fff}
+.type-toggle button.active-swap{border-color:#E53935;background:#E53935;color:#fff}
+
+/* 注意モーダル */
+#warnModal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:400;align-items:center;justify-content:center}
+#warnModal.active{display:flex}
+#warnModalInner{background:#fff;border-radius:16px;padding:24px;width:88%;max-width:420px;box-shadow:0 8px 32px rgba(0,0,0,.3)}
+#warnModalInner h2{margin:0 0 12px;font-size:17px;color:#E53935}
+#warnModalInner p{font-size:14px;color:#555;line-height:1.6;margin:0 0 16px}
+#warnModalInner ul{margin:0 0 16px;padding-left:20px;font-size:14px;color:#E53935}
+.warn-btns{display:flex;gap:10px}
+.warn-btns button{flex:1;height:46px;border-radius:8px;font-size:15px;font-weight:bold;cursor:pointer;border:none}
+.warn-skip{background:#E53935;color:#fff}
+.warn-back{background:#eee;color:#555}
+</style>
+</head>
+<body>
+
+<!-- ── タブバー ── -->
+<div class="tabs" id="tabBar"></div>
+
+<!-- ── 入替注意モーダル ── -->
+<div id="warnModal">
+  <div id="warnModalInner">
+    <h2>⚠ ご確認ください</h2>
+    <p>「入替」が選択されていますが、以下のエアコンで取外し工事・リサイクル料金が未選択です。</p>
+    <ul id="warnList"></ul>
+    <p>このまま確定してよろしいですか？</p>
+    <div class="warn-btns">
+      <button class="warn-back" onclick="closeWarnModal()">戻る</button>
+      <button class="warn-skip" onclick="confirmTabForce()">スキップして確定</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── 確定済み一覧モーダル ── -->
+<div id="listModal">
+  <div id="listModalInner">
+    <h2>📋 確定済み一覧</h2>
+    <div id="listModalBody"></div>
+    <button class="modal-close" onclick="closeListModal()">閉じる</button>
+  </div>
+</div>
+
+<!-- ── 総額拡大オーバーレイ ── -->
+<div id="totalOverlay" onclick="toggleTotalOverlay()">
+  <div id="totalOverlayInner">
+    <div id="totalOverlayTitle">お支払総額(税込)</div>
+    <div id="totalOverlayCompare"></div>
+    <div id="totalOverlayAmount">¥0</div>
+    <div id="totalOverlaySaving"></div>
+  </div>
+</div>
+
+<!-- ── スティッキー総額 ── -->
+<div class="summary" onclick="toggleTotalOverlay()">
+  <div class="summary-top">
+    <b id="title">お支払総額(税込)</b>
+    <select id="taxMode" onchange="calc()" onclick="event.stopPropagation()">
+      <option value="in">税込表示</option>
+      <option value="out">税別表示</option>
+    </select>
+  </div>
+
+  <!-- 通常価格 → 特価 の流れ -->
+  <div class="price-compare" id="compareRow" style="display:none">
+    <span class="regular-price" id="regularDisplay"></span>
+    <span class="arrow-label">→ 特価</span>
+  </div>
+
+  <div class="total" id="total">¥0</div>
+
+  <!-- 値引き額バッジ -->
+  <div class="saving-row" id="savingRow"></div>
+
+  <div id="dcount" style="margin-top:4px;font-size:13px;color:#666"></div>
+  <div style="display:flex;gap:6px;margin-top:6px" onclick="event.stopPropagation()">
+    <button class="confirm-btn" id="confirmBtn" onclick="confirmTab()" style="margin-top:0">確定</button>
+    <button class="cancel-btn" id="cancelBtn" onclick="cancelTab()" style="display:none;margin-top:0">確定取消</button>
+    <button style="flex:0 0 auto;width:auto;padding:0 12px;height:48px;background:#1565C0;color:#fff;border:none;border-radius:8px;font-size:14px;font-weight:bold;cursor:pointer;white-space:nowrap;margin-top:0" onclick="openListModal()">一覧</button>
+  </div>
+</div>
+
+<!-- ── メインコンテンツ ── -->
+<div class="wrap">
+
+  <!-- エアコン1〜4 -->
+  <div id="acs"></div>
+
+  <!-- 複数台割引 -->
+  <div class="panel">
+    <label style="display:flex;align-items:center;gap:8px;font-size:16px">
+      <input type="checkbox" id="multi" onchange="calc()" style="width:auto;height:auto;margin:0">
+      複数台割引を適用
+    </label>
+  </div>
+
+  <!-- 通常価格入力（お値引き演出用） -->
+  <div class="regular-input-panel">
+    <h3>通常価格</h3>
+    <input type="number" id="regularPrice" placeholder="例）198000（税込・通常価格）" oninput="calc()">
+  </div>
+
+  <!-- 割引内訳 -->
+  <div class="panel">
+    <h3>割引内訳</h3>
+    <div id="discounts"></div>
+  </div>
+
+  <!-- 希望価格 -->
+  <div class="panel">
+    <h3>希望価格（税込）</h3>
+    <input type="number" id="goal" placeholder="例）150000（税込・合計希望価格）"
+      onfocus="if(this.value==='0')this.value=''"
+      onblur="if(this.value==='')this.value=''" oninput="calcGoalPreview()">
+    <div id="suggest" style="margin-top:8px;font-size:14px;color:#555"></div>
+    <button id="applyGoalBtn" onclick="applyGoal()"
+      style="margin-top:8px;background:#1565C0;color:#fff;border:none;border-radius:6px;height:48px;font-size:16px;cursor:pointer;display:none">
+      この価格をエアコン価格欄に反映する
+    </button>
+  </div>
+
+  <!-- バーコード -->
+  <div class="panel" id="barcodePanel" style="text-align:center;display:none">
+    <h3>レジ用バーコード</h3>
+    <div id="barcodeLabel" style="font-size:14px;color:#555;margin-bottom:6px"></div>
+    <svg id="barcode"></svg>
+  </div>
+
+  <!-- リセット -->
+  <div class="panel">
+    <h3>設定</h3>
+    <button class="reset" onclick="resetAll()">入力リセット</button>
+  </div>
+
+</div>
+
+<script>
+/* ── エアコン入力ブロック生成 ── */
+const acs = document.getElementById('acs');
+
+function buildAcBlock(i) {
+  // エアコン1は常に表示、2〜4はチェックボックス付き
+  if (i === 1) {
+    return `
+<div class="ac-block" style="background:#fff;border-radius:10px;margin-bottom:10px">
+  <div style="padding:14px;font-weight:bold;display:flex;justify-content:space-between">
+    <span>エアコン1</span><span id="sub1">0円</span>
+  </div>
+  <div class="body">
+    <label>区分</label>
+    <div class="type-toggle">
+      <button type="button" id="type1new" onclick="setAcType(1,'new')">新規</button>
+      <button type="button" id="type1swap" onclick="setAcType(1,'swap')">入替</button>
+    </div>
+    <input type="hidden" id="type1" value="new">
+
+    <label>本体価格(税別)</label>
+    <input type="number" class="price" id="p1" value="" oninput="calc()" onfocus="if(this.value==='0')this.value=''">
+
+    <label>標準工事</label>
+    <select id="i1" onchange="calc()">
+      <option value="0" selected>─ 選択してください ─</option>
+      <option value="17000">4.0kW以下　17,000円</option>
+      <option value="22000">5.6kW以上　22,000円</option>
+      <option value="free17">実質工事無料（17,000円）</option>
+      <option value="free22">実質工事無料（22,000円）</option>
+    </select>
+
+    <label>取外し工事</label>
+    <select id="r1" onchange="calc()">
+      <option value="0">なし</option>
+      <option value="7000">標準　7,000円</option>
+      <option value="10000">2F→1F　10,000円</option>
+      <option value="11000">標準外　11,000円</option>
+      <option value="early0">早期特典　0円</option>
+      <option value="3000">早期特典追加　3,000円</option>
+      <option value="4000">早期特典追加　4,000円</option>
+    </select>
+
+    <label>リサイクル料金</label>
+    <select id="rc1" onchange="calc()">
+      <option value="0">なし</option>
+      <option value="3500">3,500円</option>
+      <option value="3900">3,900円</option>
+    </select>
+
+    <div id="wbox1" style="display:none">
+      <label>保証</label>
+      <select id="w1" onchange="calc()">
+        <option value="0409002856019">5年保証</option>
+        <option value="0409002857016">10年保証</option>
+      </select>
+    </div>
+    <div id="wpaid1" style="display:none;margin-top:8px">
+      <label style="display:flex;align-items:center;gap:8px;font-size:15px;font-weight:normal">
+        <input type="checkbox" id="wchk1" onchange="calc()" style="width:22px;height:22px;margin:0;flex-shrink:0">
+        有料5年保証を追加: <span id="wpaidamt1" style="color:#1565C0;font-weight:bold">¥0</span>（本体価格の5%）
+      </label>
+    </div>
+  </div>
+</div>`;
+  } else {
+    return `
+<div class="ac-toggle">
+  <input type="checkbox" id="chk${i}" onchange="toggleAc(${i})">
+  <label for="chk${i}" style="margin:0;cursor:pointer">エアコン${i}を追加</label>
+</div>
+<details class="ac-block" id="acblock${i}" style="display:none">
+  <summary><span>エアコン${i}</span><span id="sub${i}">0円</span></summary>
+  <div class="body">
+    <label>区分</label>
+    <div class="type-toggle">
+      <button type="button" id="type${i}new" onclick="setAcType(${i},'new')">新規</button>
+      <button type="button" id="type${i}swap" onclick="setAcType(${i},'swap')">入替</button>
+    </div>
+    <input type="hidden" id="type${i}" value="new">
+
+    <label>本体価格(税別)</label>
+    <input type="number" class="price" id="p${i}" value="" oninput="calc()" onfocus="if(this.value==='0')this.value=''">
+
+    <label>標準工事</label>
+    <select id="i${i}" onchange="calc()">
+      <option value="0" selected>─ 選択してください ─</option>
+      <option value="17000">4.0kW以下　17,000円</option>
+      <option value="22000">5.6kW以上　22,000円</option>
+      <option value="free17">実質工事無料（17,000円）</option>
+      <option value="free22">実質工事無料（22,000円）</option>
+    </select>
+
+    <label>取外し工事</label>
+    <select id="r${i}" onchange="calc()">
+      <option value="0">なし</option>
+      <option value="7000">標準　7,000円</option>
+      <option value="10000">2F→1F　10,000円</option>
+      <option value="11000">標準外　11,000円</option>
+      <option value="early0">早期特典　0円</option>
+      <option value="3000">早期特典追加　3,000円</option>
+      <option value="4000">早期特典追加　4,000円</option>
+    </select>
+
+    <label>リサイクル料金</label>
+    <select id="rc${i}" onchange="calc()">
+      <option value="0">なし</option>
+      <option value="3500">3,500円</option>
+      <option value="3900">3,900円</option>
+    </select>
+
+    <div id="wbox${i}" style="display:none">
+      <label>保証</label>
+      <select id="w${i}" onchange="calc()">
+        <option value="0409002856019">5年保証</option>
+        <option value="0409002857016">10年保証</option>
+      </select>
+    </div>
+    <div id="wpaid${i}" style="display:none;margin-top:8px">
+      <label style="display:flex;align-items:center;gap:8px;font-size:15px;font-weight:normal">
+        <input type="checkbox" id="wchk${i}" onchange="calc()" style="width:22px;height:22px;margin:0;flex-shrink:0">
+        有料5年保証を追加: <span id="wpaidamt${i}" style="color:#1565C0;font-weight:bold">¥0</span>（本体価格の5%）
+      </label>
+    </div>
+  </div>
+</details>`;
+  }
+}
+
+{
+  let html = '';
+  for (let i = 1; i <= 4; i++) html += buildAcBlock(i);
+  acs.innerHTML = html;
+}
+
+function toggleAc(i) {
+  const checked = document.getElementById('chk' + i).checked;
+  const block = document.getElementById('acblock' + i);
+  block.style.display = checked ? 'block' : 'none';
+  block.open = checked;
+  if (!checked) {
+    // 非表示時はリセット
+    const p = document.getElementById('p' + i);
+    if (p) p.value = '';
+    const sel = ['i','r','rc'];
+    sel.forEach(s => { const el = document.getElementById(s+i); if(el) el.selectedIndex=0; });
+  }
+  calc();
+}
+
+/* ── 総額拡大トグル ── */
+function toggleTotalOverlay() {
+  const overlay = document.getElementById('totalOverlay');
+  overlay.classList.toggle('active');
+  // オーバーレイの内容を同期
+  const title = document.getElementById('title').textContent;
+  const amount = document.getElementById('total').textContent;
+  const compare = document.getElementById('compareRow').style.display !== 'none'
+    ? document.getElementById('regularDisplay').textContent : '';
+  const saving = document.getElementById('savingRow').innerHTML;
+  document.getElementById('totalOverlayTitle').textContent = title;
+  document.getElementById('totalOverlayAmount').textContent = amount;
+  document.getElementById('totalOverlayCompare').textContent = compare;
+  document.getElementById('totalOverlaySaving').innerHTML = saving;
+}
+
+/* ── 計算ロジック ── */
+function calc() {
+  let items = [], disc = 0, rows = [], bc = "0400969737014", wbc = null;
+
+  for (let i = 1; i <= 4; i++) {
+    const p      = +document.getElementById('p'  + i).value || 0;
+    const iv     =  document.getElementById('i'  + i).value;
+    const inst   = (iv === "free17" || iv === "free22" || iv === "") ? 0 : (+iv || 0);
+    const remove = +(document.getElementById('r' + i)?.value) || 0;
+    const recycle= +(document.getElementById('rc'+ i)?.value || 0);
+
+    // エアコン2〜4: チェックなし台はスキップ
+    if (i > 1 && !document.getElementById('chk' + i)?.checked) continue;
+
+    // 有料保証（実質無料以外で本体価格入力時）
+    const wpaid = document.getElementById('wpaid' + i);
+    const wpaidamt = document.getElementById('wpaidamt' + i);
+    const wbox = document.getElementById('wbox' + i);
+
+    if (iv === "free17" || iv === "free22") {
+      if (wbox) wbox.style.display = 'block';
+      if (wpaid) wpaid.style.display = 'none';
+      const freeDisc = iv === "free22" ? 24200 : 18700;
+      disc += freeDisc;
+      rows.push(['工事無料特典', freeDisc]);
+      wbc = document.getElementById('w' + i).value;
+    } else {
+      if (wbox) wbox.style.display = 'none';
+      // 有料保証：本体価格の5%（税別）、チェックボックスで任意追加
+      const wchk = document.getElementById('wchk' + i);
+      if (p > 0) {
+        const warrantyFee = Math.floor(p * 0.05);
+        if (wpaid) wpaid.style.display = 'block';
+        if (wpaidamt) wpaidamt.textContent = '¥' + warrantyFee.toLocaleString();
+        const fee = (wchk && wchk.checked) ? warrantyFee : 0;
+        const subTotal = p + inst + remove + recycle + fee;
+        document.getElementById('sub' + i).textContent = subTotal.toLocaleString() + "円";
+        items.push({ id: i, total: subTotal, body: p });
+        continue;
+      } else {
+        if (wpaid) wpaid.style.display = 'none';
+        if (wchk) wchk.checked = false;
+      }
+    }
+
+    document.getElementById('sub' + i).textContent =
+      (p + inst + remove + recycle).toLocaleString() + "円";
+
+    if (p > 0) items.push({ id: i, total: p + inst + remove + recycle, body: p });
+  }
+
+  items.sort((a, b) => a.total - b.total);
+
+  if (document.getElementById('multi').checked) {
+    if (items.length === 2) {
+      disc += 20000; rows.push(['2台同時購入', 20000]); bc = "0400969737014";
+    } else if (items.length === 3) {
+      const d = 20000 + (items[0].body * 1.1 / 2);
+      disc += d; rows.push(['3台同時購入', Math.floor(d)]); bc = "0400964924013";
+    } else if (items.length === 4) {
+      const maxBodyItem = items.reduce((a, b) => a.body >= b.body ? a : b);
+      const d = maxBodyItem.body * 1.1 / 2;
+      disc += d; rows.push(['4台同時購入', Math.floor(d)]); bc = "0400964923016";
+    }
+  }
+
+  const subtotal = items.reduce((s, x) => s + x.total, 0);
+  const total    = Math.floor(subtotal * 1.1 - disc);
+  const mode     = document.getElementById('taxMode').value;
+
+  document.getElementById('title').textContent =
+    mode === "in" ? "お支払総額(税込)" : "お支払総額(税別)";
+  const show = mode === "in" ? total : Math.floor(total / 1.1);
+  document.getElementById('total').textContent = "¥" + show.toLocaleString();
+
+  document.getElementById('dcount').textContent =
+    rows.length ? `適用割引 ${rows.length}件` : "";
+  document.getElementById('discounts').innerHTML =
+    rows.length
+      ? rows.map(r =>
+          `<div class="discount"><span>${r[0]}</span><span>▲${r[1].toLocaleString()}円</span></div>`
+        ).join("")
+      : "";
+
+  /* ── 通常価格 vs 特価 の演出 ── */
+  const regRaw  = +document.getElementById('regularPrice').value || 0;
+  const compareRow  = document.getElementById('compareRow');
+  const regularDisp = document.getElementById('regularDisplay');
+  const savingRow   = document.getElementById('savingRow');
+
+  if (regRaw > 0 && show > 0) {
+    const saving = regRaw - show;
+    regularDisp.textContent = "通常価格 ¥" + regRaw.toLocaleString();
+    compareRow.style.display = 'flex';
+
+    if (saving > 0) {
+      const pct = Math.round(saving / regRaw * 100);
+      savingRow.innerHTML =
+        `<span class="saving-badge">▼ ¥${saving.toLocaleString()} お値引き（${pct}%OFF）</span>`;
+    } else if (saving < 0) {
+      savingRow.innerHTML =
+        `<span class="saving-badge" style="background:#888">通常価格より ¥${Math.abs(saving).toLocaleString()} 超過</span>`;
+    } else {
+      savingRow.innerHTML = '';
+    }
+  } else {
+    compareRow.style.display  = 'none';
+    savingRow.innerHTML = '';
+  }
+
+  const barcodePanel = document.getElementById('barcodePanel');
+  const barcodeLabel = document.getElementById('barcodeLabel');
+  const multiChecked = document.getElementById('multi').checked;
+  const showBarcode = multiChecked && items.length >= 2;
+  const bcLabels = {
+    "0400969737014": "2台同時購入割引",
+    "0400964924013": "3台同時購入割引",
+    "0400964923016": "4台同時購入割引"
+  };
+  if (showBarcode || wbc) {
+    barcodePanel.style.display = 'block';
+    const bcCode = wbc || bc;
+    JsBarcode("#barcode", bcCode, { format: "EAN13", width: 2, height: 50 });
+    if (wbc) {
+      const freeIdx = [1,2,3,4].find(i => document.getElementById('i'+i).value === 'free');
+      const wLabel = freeIdx ? document.getElementById('w'+freeIdx).selectedOptions[0].text : '保証';
+      barcodeLabel.textContent = '工事無料特典 ' + wLabel + '  [' + bcCode + ']';
+    } else {
+      barcodeLabel.textContent = (bcLabels[bcCode] || '割引') + '  [' + bcCode + ']';
+    }
+  } else {
+    barcodePanel.style.display = 'none';
+    barcodeLabel.textContent = '';
+  }
+}
+
+/* ── 希望価格プレビュー ── */
+function calcGoalPreview() {
+  const goalRaw = +document.getElementById('goal').value || 0;
+  const suggest = document.getElementById('suggest');
+  const btn     = document.getElementById('applyGoalBtn');
+
+  if (goalRaw <= 0) {
+    suggest.textContent = '';
+    btn.style.display = 'none';
+    return;
+  }
+
+  // 工事費合計（税込）・有料保証チェック状態を収集
+  let totalWork = 0;
+  let activeCount = 0;
+  const prices = [];
+  const warrantyChecked = []; // 各台の有料保証チェック状態
+  for (let i = 1; i <= 4; i++) {
+    // エアコン2〜4はチェックなしならスキップ
+    if (i > 1 && !document.getElementById('chk' + i)?.checked) {
+      prices.push(0); warrantyChecked.push(false); continue;
+    }
+    const p      = +document.getElementById('p' + i).value || 0;
+    const iVal   = document.getElementById('i' + i).value;
+    const isFree = (iVal === 'free17' || iVal === 'free22');
+    const inst   = (isFree || iVal === '') ? 0 : (+iVal || 0);
+    const remove = +(document.getElementById('r' + i).value) || 0;
+    const recycle= +document.getElementById('rc'+ i).value || 0;
+    const work   = Math.floor((inst + remove + recycle) * 1.1);
+    const wchk   = !isFree && document.getElementById('wchk' + i)?.checked;
+    if (p > 0 || inst > 0 || remove > 0 || recycle > 0) {
+      totalWork += work;
+      activeCount++;
+    }
+    prices.push(p);
+    warrantyChecked.push(wchk);
+  }
+
+  // 本体+保証の予算（税込）残
+  const budgetForBody = goalRaw - totalWork;
+
+  if (budgetForBody <= 0) {
+    suggest.innerHTML = `<span style="color:#E53935">⚠ 工事費等（税込）だけで ¥${totalWork.toLocaleString()} かかります。希望価格を上げてください。</span>`;
+    btn.style.display = 'none';
+    return;
+  }
+
+  // 有料保証ありの台は本体価格 x × (1 + 0.05) × 1.1 = 予算按分額
+  // なしの台は本体価格 x × 1.1 = 予算按分額
+  // → 「実効倍率」: 保証あり=1.155, なし=1.1
+  const multipliers = warrantyChecked.map(w => w ? 1.155 : 1.1);
+
+  const totalBodyPrice = prices.reduce((s, v) => s + v, 0);
+  const inputCount     = prices.filter(v => v > 0).length;
+  const is4units = document.getElementById('multi').checked && inputCount === 4;
+
+  let newPrices = [0, 0, 0, 0];
+
+  function calcActualTax(priceList) {
+    // newPricesから実際の税込合計（工事費除く本体+保証部分）を再計算
+    return Math.floor(priceList.reduce((s, v, idx) => s + v * multipliers[idx], 0));
+  }
+
+  function allocate(budget, idxList) {
+    // budget: 税込予算, idxList: 按分対象インデックス配列
+    // 既存価格の比率で按分 → 実効倍率で本体価格に逆算
+    const subTotal = idxList.reduce((s, idx) => s + prices[idx], 0);
+    if (subTotal > 0) {
+      idxList.forEach(idx => {
+        const share = budget * (prices[idx] / subTotal);
+        newPrices[idx] = Math.floor(share / multipliers[idx]);
+      });
+    } else {
+      idxList.forEach(idx => {
+        newPrices[idx] = Math.floor(budget / idxList.length / multipliers[idx]);
+      });
+    }
+    // 端数補正：実際の税込合計と予算のズレを最大額の台に加算
+    const actual = calcActualTax(newPrices);
+    const diff = budget - actual; // 差分（通常0〜数円）
+    if (diff !== 0) {
+      // 按分対象の中で最大額のインデックスに補正
+      const maxIdx = idxList.reduce((a, b) => newPrices[a] >= newPrices[b] ? a : b);
+      // 本体価格に換算して補正（multiplierで割り戻し）
+      newPrices[maxIdx] += Math.round(diff / multipliers[maxIdx]);
+    }
+  }
+
+  if (is4units && totalBodyPrice > 0) {
+    // 4台割引：最高額台はそのまま維持
+    const maxPrice = Math.max(...prices);
+    const maxIdx   = prices.indexOf(maxPrice);
+    newPrices[maxIdx] = maxPrice;
+    // 最高額台の占める税込予算を差し引く
+    const maxBudget = maxPrice * multipliers[maxIdx];
+    const rest = budgetForBody - maxBudget;
+    const otherIdxs = [0,1,2,3].filter(idx => idx !== maxIdx && prices[idx] > 0);
+    if (rest > 0 && otherIdxs.length > 0) {
+      allocate(rest, otherIdxs);
+    }
+    // 4台全体の端数補正
+    const allIdxs = [0,1,2,3].filter(idx => newPrices[idx] > 0);
+    const actual4 = calcActualTax(newPrices);
+    const diff4 = budgetForBody - actual4;
+    if (diff4 !== 0 && otherIdxs.length > 0) {
+      const adjIdx = otherIdxs.reduce((a, b) => newPrices[a] >= newPrices[b] ? a : b);
+      newPrices[adjIdx] += Math.round(diff4 / multipliers[adjIdx]);
+    }
+  } else if (totalBodyPrice > 0 || activeCount > 0) {
+    const activeIdxs = [0,1,2,3].filter(idx => {
+      if (idx === 0) return true;
+      return document.getElementById('chk' + (idx+1))?.checked;
+    }).filter(idx => prices[idx] > 0 || activeCount === 0);
+    const targetIdxs = activeIdxs.length > 0 ? activeIdxs : [0,1,2,3].filter((_,idx) => {
+      if (idx === 0) return true;
+      return document.getElementById('chk' + (idx+1))?.checked;
+    });
+    allocate(budgetForBody, targetIdxs.length > 0 ? targetIdxs : [0]);
+  }
+
+  // プレビュー表示
+  let lines = newPrices.map((v, i) => {
+    if (v <= 0) return '';
+    const w = warrantyChecked[i] ? `（保証料込 ¥${Math.floor(v*0.05).toLocaleString()}）` : '';
+    return `エアコン${i+1}: ¥${v.toLocaleString()}${w}`;
+  }).filter(Boolean);
+  suggest.innerHTML =
+    `<b>工事費等(税込): ¥${totalWork.toLocaleString()}</b><br>` +
+    `本体予算(税別): ¥${Math.floor(budgetForBody/1.1).toLocaleString()}<br>` +
+    lines.join(' / ');
+  btn.style.display = 'block';
+
+  // applyGoal用にキャッシュ
+  btn._newPrices = newPrices;
+}
+
+/* ── 希望価格を反映 ── */
+function applyGoal() {
+  const btn = document.getElementById('applyGoalBtn');
+  if (!btn._newPrices) return;
+  btn._newPrices.forEach((v, i) => {
+    const el = document.getElementById('p' + (i + 1));
+    if (v > 0) el.value = v;
+  });
+  calc();
+}
+
+/* ── リセット ── */
+function resetAll() {
+  if (!confirm("入力内容を全て削除します。よろしいですか？")) return;
+  document.querySelectorAll('.price').forEach(x => x.value = '');
+  for (let i = 1; i <= 4; i++) {
+    document.getElementById('i'  + i).selectedIndex = 0;
+    const w = document.getElementById('w' + i);
+    if (w) w.selectedIndex = 0;
+    document.getElementById('r'  + i).selectedIndex = 0;
+    document.getElementById('rc' + i).selectedIndex = 0;
+    const wchk = document.getElementById('wchk' + i);
+    if (wchk) wchk.checked = false;
+    if (i > 1) {
+      const chk = document.getElementById('chk' + i);
+      const blk = document.getElementById('acblock' + i);
+      if (chk) chk.checked = false;
+      if (blk) blk.style.display = 'none';
+    }
+  }
+  document.getElementById('goal').value = '';
+  document.getElementById('suggest').textContent = '';
+  document.getElementById('applyGoalBtn').style.display = 'none';
+  document.getElementById('regularPrice').value = '';
+  document.getElementById('multi').checked = false;
+  calc();
+}
+
+calc();
+
+/* ══════════════════════════════════════
+   タブ管理
+══════════════════════════════════════ */
+const MAX_TABS = 5;
+let currentTab = 0;
+// tabData[i] = { inputs, confirmed, snapshot } or null
+const tabData = Array.from({length: MAX_TABS}, () => null);
+
+/* 現在の入力状態をオブジェクトとして収集 */
+function collectState() {
+  const state = {
+    multi: document.getElementById('multi').checked,
+    regularPrice: document.getElementById('regularPrice').value,
+    goal: document.getElementById('goal').value,
+    taxMode: document.getElementById('taxMode').value,
+    acs: []
+  };
+  for (let i = 1; i <= 4; i++) {
+    state.acs.push({
+      enabled: i === 1 ? true : (document.getElementById('chk'+i)?.checked || false),
+      p:  document.getElementById('p'+i)?.value || '',
+      iv: document.getElementById('i'+i)?.value || '0',
+      r:  document.getElementById('r'+i)?.value || '0',
+      rc: document.getElementById('rc'+i)?.value || '0',
+      w:  document.getElementById('w'+i)?.value || '',
+      wchk: document.getElementById('wchk'+i)?.checked || false,
+      type: document.getElementById('type'+i)?.value || 'new'
+    });
+  }
+  return state;
+}
+
+/* 状態を画面に復元 */
+function restoreState(state) {
+  if (!state) return;
+  document.getElementById('multi').checked = state.multi;
+  document.getElementById('regularPrice').value = state.regularPrice || '';
+  document.getElementById('goal').value = state.goal || '';
+  document.getElementById('taxMode').value = state.taxMode || 'in';
+  for (let i = 1; i <= 4; i++) {
+    const ac = state.acs[i-1];
+    if (!ac) continue;
+    if (i > 1) {
+      const chk = document.getElementById('chk'+i);
+      const blk = document.getElementById('acblock'+i);
+      if (chk) chk.checked = ac.enabled;
+      if (blk) { blk.style.display = ac.enabled ? 'block' : 'none'; blk.open = ac.enabled; }
+    }
+    const p = document.getElementById('p'+i); if(p) p.value = ac.p;
+    const iv = document.getElementById('i'+i); if(iv) iv.value = ac.iv;
+    const r = document.getElementById('r'+i); if(r) r.value = ac.r;
+    const rc = document.getElementById('rc'+i); if(rc) rc.value = ac.rc;
+    const w = document.getElementById('w'+i); if(w) w.value = ac.w;
+    const wchk = document.getElementById('wchk'+i); if(wchk) wchk.checked = ac.wchk;
+    setAcType(i, ac.type || 'new');
+  }
+  calc();
+}
+
+/* タブバー描画 */
+function renderTabs() {
+  const bar = document.getElementById('tabBar');
+  bar.innerHTML = '';
+  for (let i = 0; i < MAX_TABS; i++) {
+    const btn = document.createElement('button');
+    btn.className = 'tab-btn' + (i === currentTab ? ' active' : '') + (tabData[i]?.confirmed ? ' confirmed' : '');
+    btn.textContent = tabData[i]?.confirmed ? '✓ 見積'+(i+1) : '見積'+(i+1);
+    btn.onclick = () => switchTab(i);
+    bar.appendChild(btn);
+  }
+  // 確定ボタン/取消ボタン切り替え
+  const confirmed = tabData[currentTab]?.confirmed;
+  document.getElementById('confirmBtn').style.display = confirmed ? 'none' : '';
+  document.getElementById('cancelBtn').style.display  = confirmed ? '' : 'none';
+}
+
+/* タブ切り替え */
+function switchTab(idx) {
+  // 現在タブの状態を保存
+  if (!tabData[currentTab]) tabData[currentTab] = {};
+  tabData[currentTab].inputs = collectState();
+  currentTab = idx;
+  // 新タブの状態を復元
+  if (tabData[currentTab]?.inputs) {
+    restoreState(tabData[currentTab].inputs);
+  } else {
+    // 新しいタブは空にする
+    hardReset();
+  }
+  renderTabs();
+}
+
+/* 確定 */
+function confirmTab() {
+  // 入替で取外し・リサイクルどちらも未選択のエアコンをチェック
+  const warnings = [];
+  for (let i = 1; i <= 4; i++) {
+    if (i > 1 && !document.getElementById('chk'+i)?.checked) continue;
+    const p = +document.getElementById('p'+i)?.value || 0;
+    if (p <= 0) continue;
+    const typeEl = document.getElementById('type'+i);
+    if (!typeEl || typeEl.value !== 'swap') continue;
+    const rv  = document.getElementById('r'+i)?.value  || '0';
+    const rcv = document.getElementById('rc'+i)?.value || '0';
+    const missing = [];
+    if (rv === '0') missing.push('取外し工事');
+    if (rcv === '0') missing.push('リサイクル料金');
+    if (missing.length > 0) {
+      warnings.push('エアコン'+i+'：' + missing.join('・') + 'が未選択です');
+    }
+  }
+
+  if (warnings.length > 0) {
+    const list = document.getElementById('warnList');
+    list.innerHTML = warnings.map(w => `<li>${w}</li>`).join('');
+    document.getElementById('warnModal').classList.add('active');
+    return;
+  }
+
+  doConfirmTab();
+}
+
+/* 注意モーダルを閉じて確定をキャンセル（戻る） */
+function closeWarnModal() {
+  document.getElementById('warnModal').classList.remove('active');
+}
+
+/* 注意モーダルからスキップして確定 */
+function confirmTabForce() {
+  document.getElementById('warnModal').classList.remove('active');
+  doConfirmTab();
+}
+
+/* 実際の確定処理 */
+function doConfirmTab() {
+  if (!tabData[currentTab]) tabData[currentTab] = {};
+  tabData[currentTab].inputs = collectState();
+  tabData[currentTab].confirmed = true;
+  // スナップショット（表示用）
+  tabData[currentTab].snapshot = buildSnapshot();
+  renderTabs();
+  alert('見積' + (currentTab+1) + ' を確定しました。');
+}
+
+/* 新規/入替トグル切り替え */
+function setAcType(i, type) {
+  const typeEl = document.getElementById('type'+i);
+  if (!typeEl) return;
+  typeEl.value = type;
+  const newBtn  = document.getElementById('type'+i+'new');
+  const swapBtn = document.getElementById('type'+i+'swap');
+  if (newBtn)  newBtn.classList.toggle('active-new',  type === 'new');
+  if (swapBtn) swapBtn.classList.toggle('active-swap', type === 'swap');
+}
+
+/* 確定取消 */
+function cancelTab() {
+  if (!confirm('見積'+(currentTab+1)+' の確定を取り消しますか？\n確定時点の内容に戻ります。')) return;
+  if (tabData[currentTab]) {
+    tabData[currentTab].confirmed = false;
+    if (tabData[currentTab].inputs) restoreState(tabData[currentTab].inputs);
+  }
+  renderTabs();
+}
+
+/* スナップショット作成 */
+function buildSnapshot() {
+  const totalEl  = document.getElementById('total').textContent;
+  const dcountEl = document.getElementById('dcount').textContent;
+  const discEl   = document.getElementById('discounts').innerHTML;
+
+  const instLabels = {
+    '0':'─','17000':'標準工事(4.0kW以下)','22000':'標準工事(5.6kW以上)',
+    'free17':'実質工事無料(17,000円)','free22':'実質工事無料(22,000円)'
+  };
+  const removeLabels = {'0':'なし','7000':'取外し標準','10000':'取外し2F→1F','11000':'取外し標準外','early0':'早期特典0円','3000':'早期特典追加3,000円','4000':'早期特典追加4,000円'};
+  const recycleLabels = {'0':'なし','3500':'リサイクル3,500円','3900':'リサイクル3,900円'};
+
+  const rows = [];
+  for (let i = 1; i <= 4; i++) {
+    if (i > 1 && !document.getElementById('chk'+i)?.checked) continue;
+    const p = +document.getElementById('p'+i)?.value || 0;
+    if (p === 0) continue;
+
+    const iv  = document.getElementById('i'+i)?.value || '0';
+    const rv  = document.getElementById('r'+i)?.value  || '0';
+    const rcv = document.getElementById('rc'+i)?.value || '0';
+    const wchk = document.getElementById('wchk'+i)?.checked;
+    const isFree = (iv === 'free17' || iv === 'free22');
+
+    const instAmt  = isFree ? 0 : (+iv || 0);
+    const removeAmt  = +rv  || 0;
+    const recycleAmt = +rcv || 0;
+    const warrantyAmt = (!isFree && wchk) ? Math.floor(p * 0.05) : 0;
+
+    const details = [];
+    details.push({ label: '本体価格(税別)', amt: p, tax: false });
+    if (iv !== '0' && iv !== '') details.push({ label: instLabels[iv] || '標準工事', amt: instAmt, tax: false, note: isFree ? '(工事無料特典)' : '' });
+    if (rv !== '0')  details.push({ label: removeLabels[rv]  || '取外し工事', amt: removeAmt,  tax: false });
+    if (rcv !== '0') details.push({ label: recycleLabels[rcv]|| 'リサイクル', amt: recycleAmt, tax: false });
+    if (warrantyAmt > 0) details.push({ label: '有料5年保証(税別)', amt: warrantyAmt, tax: false });
+
+    const sub = document.getElementById('sub'+i)?.textContent || '';
+    rows.push({ label: 'エアコン'+i, sub, details });
+  }
+
+  const reg    = document.getElementById('regularPrice').value;
+  const saving = document.getElementById('savingRow').innerHTML;
+  return { total: totalEl, dcount: dcountEl, discHTML: discEl, rows, reg, saving,
+           taxMode: document.getElementById('taxMode').value };
+}
+
+/* 一覧モーダルを開く */
+function openListModal() {
+  const confirmed = tabData.filter(t => t?.confirmed);
+  if (confirmed.length === 0) { alert('確定済みの見積がありません。'); return; }
+  const body = document.getElementById('listModalBody');
+  body.innerHTML = '';
+  tabData.forEach((t, i) => {
+    if (!t?.confirmed || !t.snapshot) return;
+    const s = t.snapshot;
+    const regRow = s.reg ? `<div class="list-item-row" style="text-decoration:line-through;color:#aaa">通常価格 ¥${Number(s.reg).toLocaleString()}</div>` : '';
+    const savingRow = s.saving ? `<div class="list-item-row">${s.saving}</div>` : '';
+    const acRows = s.rows.map(r => {
+      const detailLines = r.details.map(d =>
+        `<div style="display:flex;justify-content:space-between;font-size:13px;color:#555;padding:1px 0 1px 12px">
+          <span>${d.label}${d.note||''}</span>
+          <span>${d.amt > 0 ? '¥'+d.amt.toLocaleString() : '─'}</span>
+        </div>`
+      ).join('');
+      return `<div style="margin:6px 0 2px;font-weight:bold;font-size:14px;color:#333;border-top:1px solid #eee;padding-top:6px">${r.label}　小計 ${r.sub}</div>${detailLines}`;
+    }).join('');
+    body.innerHTML += `
+<div class="list-item">
+  <div class="list-item-title"><span>見積${i+1}</span><span style="font-size:12px;color:#aaa">${s.taxMode==='in'?'税込':'税別'}</span></div>
+  ${regRow}
+  <div class="list-item-total">${s.total}</div>
+  ${savingRow}
+  ${acRows}
+  <div class="list-item-disc" style="margin-top:4px">${s.dcount}</div>
+  ${s.discHTML ? `<div style="margin-top:4px">${s.discHTML}</div>` : ""}
+</div>`;
+  });
+  document.getElementById('listModal').classList.add('active');
+}
+
+function closeListModal() {
+  document.getElementById('listModal').classList.remove('active');
+}
+
+/* ハードリセット（タブ切り替え用、確認なし） */
+function hardReset() {
+  document.querySelectorAll('.price').forEach(x => x.value = '');
+  for (let i = 1; i <= 4; i++) {
+    const iv = document.getElementById('i'+i); if(iv) iv.selectedIndex = 0;
+    const w  = document.getElementById('w'+i);  if(w)  w.selectedIndex  = 0;
+    const r  = document.getElementById('r'+i);  if(r)  r.selectedIndex  = 0;
+    const rc = document.getElementById('rc'+i); if(rc) rc.selectedIndex = 0;
+    const wchk = document.getElementById('wchk'+i); if(wchk) wchk.checked = false;
+    setAcType(i, 'new');
+    if (i > 1) {
+      const chk = document.getElementById('chk'+i);
+      const blk = document.getElementById('acblock'+i);
+      if (chk) chk.checked = false;
+      if (blk) blk.style.display = 'none';
+    }
+  }
+  document.getElementById('goal').value = '';
+  document.getElementById('suggest').textContent = '';
+  document.getElementById('applyGoalBtn').style.display = 'none';
+  document.getElementById('regularPrice').value = '';
+  document.getElementById('multi').checked = false;
+  calc();
+}
+
+/* 既存resetAllはタブ用にラップ */
+const _origResetAll = resetAll;
+window.resetAll = function() {
+  if (!confirm("このタブの入力内容を全て削除します。よろしいですか？")) return;
+  if (tabData[currentTab]) { tabData[currentTab].inputs = null; tabData[currentTab].confirmed = false; }
+  hardReset();
+  renderTabs();
+}
+
+// 初期タブ描画
+for (let i = 1; i <= 4; i++) setAcType(i, 'new');
+renderTabs();
+</script>
+</body>
+</html>
